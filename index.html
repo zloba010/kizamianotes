@@ -1461,8 +1461,11 @@ let playingAudio = null;
 
 let dictation = null;
 let dictationActive = false;
+let dictationStopped = false;
+let dictationRestartAttempts = 0;
+let dictationFinalCount = 0;
 
-/* Трекер последней каретки внутри #editor-content — нужен для диктовки */
+/* Трекер последней каретки внутри редактора */
 let lastEditorCaret = null;
 document.addEventListener('selectionchange', () => {
   const sel = window.getSelection();
@@ -3375,48 +3378,59 @@ $('#tb-voice')?.addEventListener('click', async () => {
   }
 });
 
-/* ============ Voice dictation (в текст) — ИСПРАВЛЕНО ============ */
-function toggleDictation(){
+/* ============ Voice dictation (в текст) ============ */
+async function toggleDictation(){
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR){ toast('Голосовой ввод не поддерживается этим браузером'); return; }
+  if (!SR){
+    toast('Голосовой ввод не поддерживается. Нужен Chrome, Edge или Safari 14.1+.');
+    return;
+  }
   const note = notes.find(n => n.id === currentNoteId);
   if (!note || note.type === 'checklist'){ toast('Только в текстовых заметках'); return; }
 
   if (dictationActive){
+    dictationStopped = true;
     try { dictation.stop(); } catch(e){}
     return;
   }
 
   const content = $('#editor-content');
   content.focus({ preventScroll: true });
-
   const sel = window.getSelection();
-  let caretRange = null;
   if (sel && sel.rangeCount > 0){
     const r = sel.getRangeAt(0);
-    if (content.contains(r.startContainer)) caretRange = r.cloneRange();
+    if (content.contains(r.startContainer)){
+      lastEditorCaret = r.cloneRange();
+    }
   }
-  if (!caretRange && lastEditorCaret && content.contains(lastEditorCaret.startContainer)){
-    caretRange = lastEditorCaret.cloneRange();
-  }
-  if (!caretRange){
-    caretRange = document.createRange();
-    caretRange.selectNodeContents(content);
-    caretRange.collapse(false);
-  }
-  if (sel){ sel.removeAllRanges(); sel.addRange(caretRange); }
-  lastEditorCaret = caretRange.cloneRange();
 
   dictation = new SR();
   dictation.lang = 'ru-RU';
   dictation.continuous = true;
   dictation.interimResults = true;
+  dictation.maxAlternatives = 1;
+
+  dictationStopped = false;
+  dictationRestartAttempts = 0;
+  dictationFinalCount = 0;
+
+  const statusEl = $('#voice-status');
 
   dictation.onstart = () => {
     dictationActive = true;
     $('#voice-input-bar').hidden = false;
-    $('#voice-status').textContent = 'Слушаю…';
+    if (statusEl) statusEl.textContent = '🎤 Слушаю… Говорите';
     $('#tb-dictate').classList.add('active');
+    console.log('[dictation] STARTED');
+  };
+
+  dictation.onspeechstart = () => {
+    console.log('[dictation] speech detected');
+    if (statusEl) statusEl.textContent = '👂 Слышу речь…';
+  };
+
+  dictation.onspeechend = () => {
+    console.log('[dictation] speech end');
   };
 
   dictation.onresult = (e) => {
@@ -3425,95 +3439,159 @@ function toggleDictation(){
     for (let i = e.resultIndex; i < e.results.length; i++){
       const r = e.results[i];
       const t = r[0] ? r[0].transcript : '';
-      if (r.isFinal) finalText += t + ' ';
-      else interimText += t;
+      if (r.isFinal){ finalText += t + ' '; }
+      else { interimText += t; }
     }
 
-    const statusEl = $('#voice-status');
+    console.log('[dictation] RESULT final="' + finalText + '" interim="' + interimText + '"');
+
     if (interimText && statusEl){
-      statusEl.textContent = 'Слушаю: ' + interimText.slice(0, 80);
+      statusEl.textContent = '👂 ' + interimText.slice(0, 60);
     }
 
-    if (!finalText) return;
-
-    if (document.activeElement !== content && !content.contains(document.activeElement)){
-      content.focus({ preventScroll: true });
+    if (finalText.trim()){
+      dictationFinalCount++;
+      insertDictationText(finalText);
+      if (statusEl) statusEl.textContent = '✓ +' + dictationFinalCount + ' фраз';
+      markEditorDirty();
+      updateEditorEmptyState();
+      updateEditorCharCount();
     }
-
-    const curSel = window.getSelection();
-    if (!curSel) return;
-
-    let validCaret = false;
-    if (curSel.rangeCount > 0){
-      const r = curSel.getRangeAt(0);
-      if (content.contains(r.startContainer)) validCaret = true;
-    }
-    if (!validCaret && lastEditorCaret && content.contains(lastEditorCaret.startContainer)){
-      curSel.removeAllRanges();
-      curSel.addRange(lastEditorCaret);
-      validCaret = true;
-    }
-    if (!validCaret){
-      const r = document.createRange();
-      r.selectNodeContents(content);
-      r.collapse(false);
-      curSel.removeAllRanges();
-      curSel.addRange(r);
-    }
-
-    let inserted = false;
-    try {
-      inserted = document.execCommand('insertText', false, finalText);
-    } catch(err){ inserted = false; }
-
-    if (!inserted && curSel.rangeCount > 0){
-      const r = curSel.getRangeAt(0);
-      r.deleteContents();
-      const node = document.createTextNode(finalText);
-      r.insertNode(node);
-      const nr = document.createRange();
-      nr.setStartAfter(node);
-      nr.collapse(true);
-      curSel.removeAllRanges();
-      curSel.addRange(nr);
-    }
-
-    if (curSel.rangeCount > 0){
-      lastEditorCaret = curSel.getRangeAt(0).cloneRange();
-    }
-    markEditorDirty();
-    updateEditorEmptyState();
-    updateEditorCharCount();
-
-    if (statusEl) statusEl.textContent = 'Слушаю…';
   };
 
   dictation.onerror = (e) => {
-    const err = e.error || 'unknown';
-    if (err === 'not-allowed')      toast('Разрешите доступ к микрофону');
-    else if (err === 'no-speech')   { /* тихо игнорируем */ }
-    else if (err === 'network')     toast('Речь распознаётся через облако — проверьте сеть');
-    else if (err === 'aborted')     { /* пользователь остановил */ }
-    else if (err === 'language-not-supported') toast('Русский не поддерживается этим браузером');
-    else toast('Ошибка распознавания: ' + err);
+    console.error('[dictation] ERROR:', e.error, e.message);
+    if (e.error === 'no-speech'){
+      if (statusEl) statusEl.textContent = '🔇 Тишина — говорите громче';
+    } else if (e.error === 'not-allowed'){
+      toast('Доступ к микрофону запрещён. Разрешите в браузере.');
+      dictationStopped = true;
+    } else if (e.error === 'network'){
+      toast('Нет связи с сервером распознавания. Проверьте интернет.');
+      dictationStopped = true;
+    } else if (e.error === 'language-not-supported'){
+      toast('Русский язык не поддерживается.');
+      dictationStopped = true;
+    } else if (e.error === 'service-not-allowed'){
+      toast('Сервис распознавания недоступен. Нужен https или localhost.');
+      dictationStopped = true;
+    } else if (e.error === 'aborted'){
+      /* пользователь остановил — тихо */
+    }
   };
 
   dictation.onend = () => {
+    console.log('[dictation] END, stopped=' + dictationStopped + ' count=' + dictationFinalCount + ' attempts=' + dictationRestartAttempts);
     dictationActive = false;
-    $('#voice-input-bar').hidden = true;
     $('#tb-dictate').classList.remove('active');
-    const st = $('#voice-status');
-    if (st) st.textContent = 'Слушаю…';
-    markEditorDirty();
-    toast('Ввод завершён');
+
+    if (!dictationStopped && dictationRestartAttempts < 10){
+      dictationRestartAttempts++;
+      setTimeout(() => {
+        try { dictation.start(); } catch(e){ console.error('[dictation] restart failed', e); }
+      }, 150);
+      return;
+    }
+
+    $('#voice-input-bar').hidden = true;
+    if (statusEl) statusEl.textContent = 'Слушаю…';
+    if (dictationFinalCount > 0){
+      toast('Распознано фраз: ' + dictationFinalCount);
+    } else {
+      toast('Ничего не распознано. Проверьте микрофон.');
+    }
   };
 
-  try { dictation.start(); }
-  catch(err){ toast('Не удалось запустить микрофон'); }
+  try {
+    dictation.start();
+    console.log('[dictation] start() called');
+  } catch(err){
+    console.error('[dictation] start() threw', err);
+    toast('Не удалось запустить микрофон: ' + err.message);
+  }
+}
+
+function insertDictationText(text){
+  const content = $('#editor-content');
+  if (!content) return false;
+
+  try {
+    content.focus({ preventScroll: true });
+    const sel = window.getSelection();
+    if (sel){
+      let validRange = null;
+      if (sel.rangeCount > 0){
+        const r = sel.getRangeAt(0);
+        if (content.contains(r.startContainer)) validRange = r;
+      }
+      if (!validRange && lastEditorCaret && content.contains(lastEditorCaret.startContainer)){
+        validRange = lastEditorCaret.cloneRange();
+      }
+      if (!validRange){
+        validRange = document.createRange();
+        validRange.selectNodeContents(content);
+        validRange.collapse(false);
+      }
+      sel.removeAllRanges();
+      sel.addRange(validRange);
+
+      const beforeHtml = content.innerHTML;
+      try { document.execCommand('insertText', false, text); } catch(e){}
+      if (content.innerHTML !== beforeHtml){
+        if (sel.rangeCount > 0){
+          const r = sel.getRangeAt(0);
+          if (content.contains(r.startContainer)){
+            lastEditorCaret = r.cloneRange();
+          }
+        }
+        console.log('[insert] via execCommand');
+        return true;
+      }
+    }
+  } catch(e){
+    console.error('[insert] execCommand failed', e);
+  }
+
+  try {
+    let targetNode, targetOffset;
+    if (lastEditorCaret && content.contains(lastEditorCaret.startContainer)){
+      targetNode = lastEditorCaret.startContainer;
+      targetOffset = lastEditorCaret.startOffset;
+    } else {
+      targetNode = content;
+      targetOffset = content.childNodes.length;
+    }
+
+    if (targetNode.nodeType === 3){
+      const before = targetNode.nodeValue.slice(0, targetOffset);
+      const after = targetNode.nodeValue.slice(targetOffset);
+      targetNode.nodeValue = before + text + after;
+      const nr = document.createRange();
+      nr.setStart(targetNode, targetOffset + text.length);
+      nr.collapse(true);
+      lastEditorCaret = nr.cloneRange();
+    } else {
+      const textNode = document.createTextNode(text);
+      const refNode = targetNode.childNodes[targetOffset] || null;
+      targetNode.insertBefore(textNode, refNode);
+      const nr = document.createRange();
+      nr.setStartAfter(textNode);
+      nr.collapse(true);
+      lastEditorCaret = nr.cloneRange();
+    }
+    console.log('[insert] via direct DOM');
+    return true;
+  } catch(e){
+    console.error('[insert] direct DOM failed', e);
+    return false;
+  }
 }
 $('#tb-dictate')?.addEventListener('click', toggleDictation);
 $('#voice-stop')?.addEventListener('click', () => {
-  if (dictation){ try { dictation.stop(); } catch(e){} }
+  if (dictation){
+    dictationStopped = true;
+    try { dictation.stop(); } catch(e){}
+  }
 });
 
 /* ============ Color sheet ============ */

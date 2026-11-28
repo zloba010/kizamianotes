@@ -161,40 +161,7 @@ input, textarea{ font:inherit; }
 }
 .chip:hover{ color:var(--text); border-color:var(--accent-2); }
 .chip.active{ background:var(--accent); color:var(--on-accent); border-color:var(--accent); }
-[data-theme="glass"] .chip{
-  background:rgba(255,255,255,0.18); border:1px solid rgba(255,255,255,0.7);
-  backdrop-filter:blur(25px); -webkit-backdrop-filter:blur(25px);
-}
-[data-theme="glass"] .chip.active{
-  background:#4299e1; color:#fff; border-color:rgba(255,255,255,0.7);
-}
-.chip .count{ font-size:11px; opacity:.7; font-weight:700; }
-.chip.add{ border-style:dashed; }
-.chip.add:hover{ background:var(--surface-2); }
-.chip.tags-chip .dot{ width:6px; height:6px; border-radius:50%; background:#ff9800; }
-
-.sort-btn{
-  flex:0 0 auto; height:34px; padding:0 12px; border-radius:10px;
-  font-size:12.5px; font-weight:600; color:var(--text);
-  background:var(--surface); border:1px solid var(--border);
-  display:inline-flex; align-items:center; gap:6px; white-space:nowrap;
-}
-.sort-btn:hover{ border-color:var(--accent-2); background:var(--surface-2); }
-[data-theme="glass"] .sort-btn{
-  background:rgba(255,255,255,0.18); border:1px solid rgba(255,255,255,0.7);
-  backdrop-filter:blur(25px); -webkit-backdrop-filter:blur(25px);
-}
-
-/* Notes grid */
-.notes-grid{
-  max-width:1100px; margin:0 auto;
-  display:grid; gap:12px;
-  grid-template-columns:repeat(auto-fill, minmax(220px, 1fr));
-}
-.notes-grid.list{ grid-template-columns:1fr; gap:8px; }
-.notes-grid.list .note{ min-height:auto; padding:12px 16px; }
-.notes-grid.list .note-preview{ -webkit-line-clamp:1; margin:2px 0; }
-
+[data
 .note{
   position:relative; border-radius:var(--radius);
   background:var(--surface); border:1px solid var(--border);
@@ -1426,67 +1393,7 @@ function detectInitialTheme(){
   return 'light';
 }
 
-let notes = LS.get(KEYS.notes, []);
-let folders = LS.get(KEYS.folders, []);
-const savedSettings = LS.get(KEYS.settings, {});
-let settings = Object.assign({
-  theme: detectInitialTheme(),
-  view: 'grid',
-  sortBy: 'updatedAt',
-  sortDir: 'desc',
-  filterFolder: 'all',
-  filterType: 'all',
-  filterTag: null,
-  fontSize: 16,
-  editorWidth: 'normal',
-  fontStyle: 'system',
-  wordGoal: 0
-}, savedSettings);
-
-let currentNoteId = null;
-let selectedIds = new Set();
-let saveTimer = null;
-let suppressNextClick = false;
-let savedSelection = null;
-let scrollPositions = new Map();
-let paletteIndex = 0;
-let paletteItems = [];
-
-let recorder = null;
-let recordingChunks = [];
-let recordingStart = 0;
-let recordingTimerId = null;
-let recordingDiscarded = false;
-let playingAudio = null;
-
-let dictation = null;
-let dictationActive = false;
-let dictationStopped = false;
-let dictationRestartAttempts = 0;
-let dictationFinalCount = 0;
-
-/* Трекер последней каретки внутри редактора */
-let lastEditorCaret = null;
-document.addEventListener('selectionchange', () => {
-  const sel = window.getSelection();
-  if (!sel || sel.rangeCount === 0) return;
-  const content = document.getElementById('editor-content');
-  if (!content) return;
-  const r = sel.getRangeAt(0);
-  if (content.contains(r.startContainer)){
-    try { lastEditorCaret = r.cloneRange(); } catch(e){}
-  }
-});
-
-let folderEditId = null;
-let moveIds = [];
-let confirmCallback = null;
-let editorPushedHistory = false;
-
-let lastHistoryTs = new Map();
-
-/* Blob URL management */
-let _editorBlobUrls = [];
+let not
 function trackBlobUrl(url){
   if (!url) return url;
   _editorBlobUrls.push(url);

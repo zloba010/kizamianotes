@@ -1302,8 +1302,11 @@ body.selection-mode .selection-bar{ display:flex; }
 <input type="file" id="image-input" accept="image/*" hidden>
 <input type="file" id="import-input" accept=".json" hidden>
 
-<!-- === KIZAMIA ECONOMY: ядро + UI + трекер активности === -->
+<!-- === KIZAMIA ECONOMY === -->
 <script src="https://zloba010.github.io/KizamiaEconomy/economy.js"></script>
+<script>
+  window.KIZAMIA_ECONOMY_UI = { mode: 'off', silent: true };
+</script>
 <script src="https://zloba010.github.io/KizamiaEconomy/economy-ui.js"></script>
 <script>
   window.KIZAMIA_ACTIVITY_CONFIG = {

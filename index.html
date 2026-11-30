@@ -5,6 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#4a3728">
 <title>Заметки — Kizamia</title>
+<!-- === KIZAMIA ECONOMY: стили виджета === -->
+<link rel="stylesheet" href="https://zloba010.github.io/KizamiaEconomy/economy-ui.css">
+<style>
+  [data-theme="dark"] .ke-balance {
+    background: rgba(36, 28, 22, 0.92) !important;
+    color: #eae6df !important;
+    border-color: rgba(234, 230, 223, 0.18) !important;
+  }
+  [data-theme="glass"] .ke-balance {
+    background: rgba(255, 255, 255, 0.55) !important;
+    color: #2d3748 !important;
+    border-color: rgba(255, 255, 255, 0.9) !important;
+  }
+</style>
+<!-- === /KIZAMIA ECONOMY === -->
 <style>
 :root{ --radius:16px; --ease:cubic-bezier(.2,.7,.3,1); --editor-w:820px; }
 
@@ -1286,6 +1301,18 @@ body.selection-mode .selection-bar{ display:flex; }
 
 <input type="file" id="image-input" accept="image/*" hidden>
 <input type="file" id="import-input" accept=".json" hidden>
+
+<!-- === KIZAMIA ECONOMY: ядро + UI + трекер активности === -->
+<script src="https://zloba010.github.io/KizamiaEconomy/economy.js"></script>
+<script src="https://zloba010.github.io/KizamiaEconomy/economy-ui.js"></script>
+<script>
+  window.KIZAMIA_ACTIVITY_CONFIG = {
+    rewardKey: 'notes',
+    coinsPerMinute: 2
+  };
+</script>
+<script src="https://zloba010.github.io/KizamiaEconomy/economy-activity.js"></script>
+<!-- === /KIZAMIA ECONOMY === -->
 
 <script>
 "use strict";
